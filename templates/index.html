@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f0e8">
+  <meta name="description" content="复刻 Miles Cranmer 的 154 字节 MNIST 最小数字分类器：手写一个数字，实时查看 28×28 输入、57 维特征与 10 类得分。">
+  <title>57 Bytes — 极简手写数字识别实验室</title>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="#top" aria-label="57 Bytes 首页">
+        <span class="brand-mark" aria-hidden="true">57</span>
+        <span class="brand-copy">
+          <strong>TINY MNIST</strong>
+          <small>BYTE-SCALE LABORATORY</small>
+        </span>
+      </a>
+      <nav class="main-nav" aria-label="主导航">
+        <a href="#lab">实验台</a>
+        <a href="#anatomy">拆解</a>
+        <a href="#source">源码</a>
+      </nav>
+      <span class="runtime-pill" title="权重使用有符号 64 位整数回绕生成">
+        <i aria-hidden="true"></i>
+        NumPy · int64
+      </span>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero shell" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow"><span>SYMBOLIC SEARCH</span><span>MNIST</span><span>CODE GOLF</span></p>
+        <h1 id="hero-title">写一个数字，<br><em>看 57 个字节<br>怎么猜。</em></h1>
+        <p class="hero-lead">
+          这是 Miles Cranmer 用 <strong>Astra + PySR</strong> 搜出的 154 字节分类器。
+          没有隐藏的神经网络权重表：一张 28×28 图像经过差分与傅里叶混合，
+          再由一串可打印字符展开的矩阵直接选出答案。
+        </p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="#lab">
+            开始手写
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10.5 5.5 15 10l-4.5 4.5"/></svg>
+          </a>
+          <button class="button button-ghost" id="heroDemoBtn" type="button">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.2 5 7 5-7 5V5Z"/></svg>
+            播放视频式演示
+          </button>
+        </div>
+        <dl class="hero-stats" aria-label="模型关键数据">
+          <div><dt>95.11%</dt><dd>标准测试集准确率</dd></div>
+          <div><dt>57 B</dt><dd>嵌入源码的参数种子</dd></div>
+          <div><dt>570</dt><dd>展开后的逻辑权重</dd></div>
+          <div><dt>0</dt><dd>推理时训练步骤</dd></div>
+        </dl>
+      </div>
+
+      <div class="hero-art" aria-label="原始表达式装饰卡">
+        <div class="artifact-card artifact-back" aria-hidden="true"></div>
+        <div class="artifact-card artifact-front">
+          <div class="artifact-head">
+            <span>MODEL / 154 B</span>
+            <span class="artifact-status"><i></i> VERIFIED</span>
+          </div>
+          <div class="artifact-equation">
+            <span class="eq-purple">p</span> = argmin(
+            <span class="eq-accent">W</span> @ <span class="eq-blue">f</span> )
+          </div>
+          <div class="artifact-bytes" aria-hidden="true">
+            <span>+0GZe</span><span>1hI-Y</span><span>Umra.</span><span>/_J&amp;</span><span>UyWxx</span><span>=xq3f</span><span>+2_e|</span><span>#p&amp;fw</span><span>&amp;0 &amp;</span><span>SsG-R</span><span>.b%]H</span><span>o@9P</span>
+          </div>
+          <div class="artifact-big-number" aria-hidden="true">57<small>bytes</small></div>
+          <div class="artifact-foot">
+            <div><span>INPUT</span><strong>28 × 28</strong></div>
+            <div><span>FEATURES</span><strong>57</strong></div>
+            <div><span>CLASSES</span><strong>10</strong></div>
+          </div>
+          <div class="stamp" aria-hidden="true">
+            <span>≈ 95%</span>
+            <small>MNIST</small>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section shell" id="lab" aria-labelledby="lab-title">
+      <div class="section-heading">
+        <div>
+          <p class="section-index">01 / LIVE INFERENCE</p>
+          <h2 id="lab-title">手写识别实验台</h2>
+        </div>
+        <p>在左侧写一个 0–9 的数字；也可以点击真实 MNIST 测试样本，观察整条推理链同步变化。</p>
+      </div>
+
+      <div class="lab-frame">
+        <div class="lab-topbar">
+          <div class="window-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+          <p><span class="pulse-dot" aria-hidden="true"></span> LIVE PIPELINE <b>/</b> <span id="serviceStatus">正在连接本地模型…</span></p>
+          <span class="topbar-tag">127.0.0.1</span>
+        </div>
+
+        <div class="pipeline">
+          <article class="stage stage-draw">
+            <header class="stage-header">
+              <div><span class="stage-num">01</span><h3>手写输入</h3></div>
+              <span class="stage-en">DRAW</span>
+            </header>
+            <div class="canvas-wrap" id="canvasWrap">
+              <canvas id="drawCanvas" width="560" height="560" role="img" aria-label="手写数字画布，请用鼠标或触控绘制 0 到 9 的数字"></canvas>
+              <div class="canvas-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+              <div class="canvas-hint" id="canvasHint" aria-hidden="true">
+                <span class="hint-ring">写</span>
+                <strong>在这里写一个数字</strong>
+                <small>0–9 · 支持鼠标与触控</small>
+              </div>
+            </div>
+            <div class="draw-tools">
+              <label class="brush-control" for="brushSize">
+                <span>笔刷</span>
+                <input id="brushSize" type="range" min="22" max="58" value="36" step="2" aria-label="笔刷粗细">
+                <output id="brushValue" for="brushSize">36</output>
+              </label>
+              <div class="tool-buttons">
+                <button id="undoBtn" class="icon-button" type="button" aria-label="撤销最后一笔" title="撤销 (Ctrl+Z)">
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 6 3.5 10l4 4M4 10h7.2a4.5 4.5 0 0 1 4.5 4.5"/></svg>
+                </button>
+                <button id="clearBtn" class="icon-button icon-button-text" type="button" title="清空画布 (Esc)">
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 6.2h11M8 6.2V4.5h4v1.7m-6 0 .7 9h6.6l.7-9M8.5 8.7v4.2m3-4.2v4.2"/></svg>
+                  清空
+                </button>
+              </div>
+            </div>
+            <p class="stage-note" id="inputModeNote"><span></span> 正在载入 MNIST 示例…</p>
+          </article>
+
+          <div class="connector" aria-hidden="true">
+            <span>∂² + FFT</span>
+            <div class="connector-line"><i></i><svg viewBox="0 0 22 14"><path d="M1 7h18m-5-5 6 5-6 5"/></svg></div>
+          </div>
+
+          <article class="stage stage-pixels">
+            <header class="stage-header">
+              <div><span class="stage-num">02</span><h3>像素化输入</h3></div>
+              <span class="stage-en">X · 28 × 28</span>
+            </header>
+            <div class="pixel-wrap">
+              <div class="pixel-frame">
+                <canvas id="pixelCanvas" width="280" height="280" role="img" aria-label="规范化后的 28 乘 28 像素输入"></canvas>
+                <span class="pixel-index pi-top">27</span>
+                <span class="pixel-index pi-bottom">0</span>
+              </div>
+            </div>
+            <div class="pixel-meta">
+              <div><span>输入尺度</span><strong>0 → 1</strong></div>
+              <div><span>笔画区域</span><strong>20 × 20</strong></div>
+              <div><span>亮度规则</span><strong>反相</strong></div>
+            </div>
+            <p class="stage-note muted"><span class="note-dot"></span> 自动裁切、缩放并居中；显示时还原为黑字白底</p>
+          </article>
+
+          <div class="connector connector-short" aria-hidden="true">
+            <span>W @ f</span>
+            <div class="connector-line"><i></i><svg viewBox="0 0 22 14"><path d="M1 7h18m-5-5 6 5-6 5"/></svg></div>
+          </div>
+
+          <article class="stage stage-result">
+            <header class="stage-header">
+              <div><span class="stage-num">03</span><h3>模型预测</h3></div>
+              <span class="stage-en">ARGMAX? NO.</span>
+            </header>
+            <div class="prediction-stage">
+              <div class="prediction-equation">p = <span>argmin</span></div>
+              <div class="prediction-digit-wrap">
+                <span class="digit-aura" aria-hidden="true"></span>
+                <div class="prediction-digit" id="predictionDigit" aria-live="polite">—</div>
+              </div>
+              <p class="prediction-caption" id="predictionCaption">等待笔画或选择一个样本</p>
+              <div class="result-stats">
+                <div><span>胜出间隔</span><strong id="separationValue">—</strong></div>
+                <div><span>次优候选</span><strong id="runnerUpValue">—</strong></div>
+              </div>
+              <p class="result-status" id="resultStatus" role="status">每个类别都计算 57 个特征的点积，最低者获胜。</p>
+            </div>
+          </article>
+        </div>
+
+        <div class="sample-deck">
+          <div class="sample-intro">
+            <span class="sample-kicker">MNIST TEST SET</span>
+            <strong>真实测试样本</strong>
+            <small>全部来自标准 10,000 张测试图，模型均已正确分类。</small>
+          </div>
+          <div class="sample-list" id="sampleButtons" aria-label="选择 MNIST 测试样本"></div>
+          <button class="demo-button" id="demoButton" type="button" aria-pressed="false">
+            <span class="demo-icon"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4.5 8 5.5-8 5.5v-11Z"/></svg></span>
+            <span><strong id="demoButtonLabel">自动演示</strong><small id="demoButtonHint">像视频一样轮播</small></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="insight-grid">
+        <article class="chart-card scores-card">
+          <header class="chart-head">
+            <div>
+              <p class="chart-kicker">CLASS SCORES · W @ f</p>
+              <h3>10 个类别的相对得分</h3>
+            </div>
+            <span class="chart-badge">越小越胜</span>
+          </header>
+          <div class="score-chart" id="scoreChart" aria-label="0 到 9 各类别的相对得分柱状图">
+            <!-- Bars are generated by app.js. -->
+          </div>
+          <footer class="chart-foot">
+            <span><i class="legend-dot legend-winner"></i> 胜出类别：分数最小</span>
+            <span><i class="legend-line"></i> 横线为均值；原始分数不是概率</span>
+          </footer>
+        </article>
+
+        <article class="chart-card feature-card">
+          <header class="chart-head">
+            <div>
+              <p class="chart-kicker">FEATURE VECTOR · f ∈ R⁵⁷</p>
+              <h3>57 个差分—傅里叶特征</h3>
+            </div>
+            <span class="chart-badge chart-badge-blue">实时</span>
+          </header>
+          <div class="feature-chart-wrap">
+            <canvas id="featureChart" width="760" height="214" role="img" aria-label="当前输入提取出的 57 维特征向量"></canvas>
+            <div class="feature-empty" id="featureEmpty">等待输入</div>
+          </div>
+          <footer class="chart-foot feature-foot">
+            <span><i class="legend-block legend-pos"></i> 正向特征</span>
+            <span><i class="legend-block legend-neg"></i> 负向特征</span>
+            <span>数值按最大绝对值缩放显示</span>
+          </footer>
+        </article>
+      </div>
+    </section>
+
+    <section class="section shell anatomy-section" id="anatomy" aria-labelledby="anatomy-title">
+      <div class="section-heading">
+        <div>
+          <p class="section-index">02 / INSIDE THE 57 BYTES</p>
+          <h2 id="anatomy-title">一条表达式，三步推理</h2>
+        </div>
+        <p>看似神秘的一行代码，其实只做了三件事：构造特征、做傅里叶混合、拿展开后的权重打分。</p>
+      </div>
+
+      <div class="anatomy-grid">
+        <div class="step-list">
+          <article class="explain-step">
+            <span class="explain-num">01</span>
+            <div class="explain-icon icon-gradient" aria-hidden="true">
+              <svg viewBox="0 0 44 44"><path d="M7 30c7-15 12-17 17-14s8 2 13-7"/><path d="M8 36c7 0 11-3 16-3s8 3 13 3"/></svg>
+            </div>
+            <div>
+              <h3>图像 × 二阶差分</h3>
+              <code>S = X * gradient(gradient(X))</code>
+              <p><code>gradient</code> 把图像变成两个方向的一阶差分；再次调用时，NumPy 把两路梯度当成三维数组，产出形状为 <code>(3, 2, 28, 28)</code> 的六路差分图。与原像素相乘后，特征是二次的，专门响应笔画边缘和曲率。</p>
+            </div>
+          </article>
+          <article class="explain-step">
+            <span class="explain-num">02</span>
+            <div class="explain-icon icon-fft" aria-hidden="true">
+              <svg viewBox="0 0 44 44"><path d="M5 23h6l3-13 4 26 4-21 4 17 4-12 3 6 3-3h3"/></svg>
+            </div>
+            <div>
+              <h3>截取 57 维傅里叶表示</h3>
+              <code>f = fft.irfftn(S).T[:, :3].flat[:57]</code>
+              <p>实逆 FFT 默认沿全部四个轴变换，得到 <code>(3, 2, 28, 54)</code>。转置、取前三个低坐标并展平后，留下 9 组六通道混合值外加 3 项，共 57 维。作者把它解释为低阶余弦投影。</p>
+            </div>
+          </article>
+          <article class="explain-step">
+            <span class="explain-num">03</span>
+            <div class="explain-icon icon-weights" aria-hidden="true">
+              <svg viewBox="0 0 44 44"><rect x="7" y="8" width="7" height="7" rx="1"/><rect x="18" y="8" width="7" height="7" rx="1"/><rect x="29" y="8" width="7" height="7" rx="1"/><rect x="7" y="19" width="7" height="7" rx="1"/><rect x="18" y="19" width="7" height="7" rx="1"/><rect x="29" y="19" width="7" height="7" rx="1"/><rect x="7" y="30" width="7" height="7" rx="1"/><rect x="18" y="30" width="7" height="7" rx="1"/><rect x="29" y="30" width="7" height="7" rx="1"/></svg>
+            </div>
+            <div>
+              <h3>57 字节展开成 570 个权重</h3>
+              <code>W[d, k] = int64(c[k] ** (11 + d))</code>
+              <p>每个 ASCII 字节 <code>c[k]</code> 同时充当同一特征位置的十类权重种子。幂运算故意在 64 位有符号整数中溢出回绕，变成正负交错的伪随机矩阵。最后 <code>W @ f</code> 得到十个分数，<code>argmin</code> 取最小者。</p>
+            </div>
+          </article>
+        </div>
+
+        <aside class="weight-card">
+          <header class="chart-head">
+            <div>
+              <p class="chart-kicker">DECOMPRESSED PARAMETERS</p>
+              <h3>权重矩阵 W · 10 × 57</h3>
+            </div>
+            <span class="chart-badge">570 项</span>
+          </header>
+          <div class="matrix-shell">
+            <div class="matrix-row-labels" aria-hidden="true"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span></div>
+            <canvas id="weightCanvas" width="580" height="130" role="img" aria-label="由 57 个字节展开得到的 10 行 57 列权重矩阵符号图"></canvas>
+          </div>
+          <div class="matrix-legend">
+            <span><i class="matrix-swatch swatch-neg"></i> 负回绕值</span>
+            <span><i class="matrix-swatch swatch-pos"></i> 正回绕值</span>
+            <span><i class="matrix-swatch swatch-zero"></i> 零值</span>
+            <span class="matrix-axis">行 = 数字 0–9 · 列 = 特征 0–56</span>
+          </div>
+          <div class="matrix-stats">
+            <div><span>负权重</span><strong id="weightNegative">—</strong></div>
+            <div><span>正权重</span><strong id="weightPositive">—</strong></div>
+            <div><span>零权重</span><strong id="weightZero">—</strong></div>
+          </div>
+          <div class="dtype-warning">
+            <span class="warning-icon" aria-hidden="true">!</span>
+            <p><strong>必须使用有符号 int64。</strong> 在 Windows 上，NumPy 默认整数是 int32；直接运行原式会按 2³² 回绕，实测准确率从 95.11% 跌到 8.08%。本项目在权重展开处显式固定了 <code>np.int64</code>。</p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="section shell source-section" id="source" aria-labelledby="source-title">
+      <div class="section-heading">
+        <div>
+          <p class="section-index">03 / THE SOURCE</p>
+          <h2 id="source-title">从 154 字节到可读版本</h2>
+        </div>
+        <p>左边是适合写进推文的压缩形态；右边只是为了让人读懂，计算过程完全相同。</p>
+      </div>
+
+      <div class="code-card">
+        <div class="code-tabs" role="tablist" aria-label="代码视图">
+          <button class="code-tab is-active" id="tabCompact" type="button" role="tab" aria-selected="true" aria-controls="compactCode" data-code-tab="compact">原始压缩版 <span>≈ 154 B</span></button>
+          <button class="code-tab" id="tabReadable" type="button" role="tab" aria-selected="false" aria-controls="readableCode" data-code-tab="readable">展开可读版 <span>NUMPY</span></button>
+          <button class="copy-button" id="copyCodeBtn" type="button">复制当前代码</button>
+        </div>
+        <div class="code-body">
+          <pre class="code-panel is-active" id="compactCode" role="tabpanel" aria-labelledby="tabCompact"><code><span class="tok-key">from</span> numpy <span class="tok-key">import</span>*
+d=gradient
+<span class="tok-purple">p</span>=argmin([*<span class="tok-string">b"+0GZe1hI-YUmra./_J&amp;UyWxx=xq3f+2_e|#p&amp;fw&amp;0 &amp;SsG-R.b%]Ho@9P"</span>]**c_[11:21]@
+fft.irfftn(X*d(d(X))).T[:,:3].flat[:57])</code></pre>
+          <pre class="code-panel" id="readableCode" role="tabpanel" aria-labelledby="tabReadable" hidden><code><span class="tok-comment"># 57 字节的 ASCII 码被展开为 10 × 57 权重</span>
+RAW = (<span class="tok-string">b"+0GZe1hI-YUmra./_J&amp;UyWxx=xq3f"</span>
+       <span class="tok-string">b"+2_e|#p&amp;fw&amp;0 &amp;SsG-R.b%]Ho@9P"</span>)
+base = np.array([*RAW], dtype=np.<span class="tok-blue">int64</span>)
+W = base ** np.arange(<span class="tok-number">11</span>, <span class="tok-number">21</span>, dtype=np.int64)[:, <span class="tok-number">None</span>]
+<span class="tok-comment"># 大整数幂按 2**64 回绕，得到有符号权重</span>
+
+S = X * np.gradient(np.gradient(X))       <span class="tok-comment"># (3, 2, 28, 28)</span>
+f = np.fft.irfftn(S).T[:, :3].flat[:57]    <span class="tok-comment"># 57 features</span>
+scores = W @ f                            <span class="tok-comment"># 10 scores</span>
+p = np.argmin(scores)                     <span class="tok-comment"># winning digit</span></code></pre>
+        </div>
+        <div class="code-footer">
+          <span><i></i> int64 溢出是模型的一部分，不是数值误差</span>
+          <span>推理代码不包含训练步骤 · 表达式由 Astra + PySR 搜索得到</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <span class="footer-mark">57</span>
+        <p><strong>57 Bytes · Tiny MNIST Lab</strong><br>本地运行的手写数字识别与模型拆解实验</p>
+      </div>
+      <p class="footer-credit">
+        原始分类器：<a href="https://x.com/MilesCranmer/status/2137236204248764563" target="_blank" rel="noreferrer">Miles Cranmer</a>
+        · Astra + PySR<br>
+        本项目复刻推理并在标准 MNIST t10k 上验证：9511 / 10000 = 95.11%
+      </p>
+    </div>
+  </footer>
+
+  <noscript><div class="noscript">这个实验台需要启用 JavaScript 才能绘制与运行实时推理。</div></noscript>
+  <script src="{{ url_for('static', filename='samples.js') }}"></script>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
